@@ -1,0 +1,160 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import mysql.connector
+from datetime import datetime
+
+# ---------- DATABASE CONNECTION ----------
+try:
+    conn = mysql.connector.connect(
+        host="localhost",
+        user="root",       # Change if you use another user
+        password="Ram#123",   # Change to your MySQL password
+        database="library_db"
+    )
+    cursor = conn.cursor()
+    print(" Connected to MySQL successfully!")
+except Exception as e:
+    print("Database connection failed:", e)
+    exit()
+
+# ---------- FUNCTIONS ----------
+
+def add_book():
+    book = book_name.get()
+    author = author_name.get()
+    date = issue_date.get()
+    person = person_name.get()
+    contact_no = contact.get()
+    addr = address.get()
+
+    if book == "" or author == "" or date == "" or person == "":
+        messagebox.showwarning("Input Error", "Please fill all mandatory fields!")
+        return
+
+    cursor.execute(
+        "INSERT INTO issued_books (book_name, author_name, issue_date, person_name, contact, address) VALUES (%s, %s, %s, %s, %s, %s)",
+        (book, author, date, person, contact_no, addr)
+    )
+    conn.commit()
+    messagebox.showinfo("Success", f"Book '{book}' added successfully!")
+    clear_fields()
+    load_data()
+
+
+def load_data():
+    for row in tree.get_children():
+        tree.delete(row)
+    cursor.execute("SELECT * FROM issued_books")
+    rows = cursor.fetchall()
+    for row in rows:
+        tree.insert("", tk.END, values=row)
+
+
+def clear_fields():
+    book_name.delete(0, tk.END)
+    author_name.delete(0, tk.END)
+    issue_date.delete(0, tk.END)
+    person_name.delete(0, tk.END)
+    contact.delete(0, tk.END)
+    address.delete(0, tk.END)
+
+
+def delete_book():
+    selected_item = tree.selection()
+    if not selected_item:
+        messagebox.showwarning("Warning", "Select a record to delete.")
+        return
+    item = tree.item(selected_item)
+    record_id = item['values'][0]
+    cursor.execute("DELETE FROM issued_books WHERE id=%s", (record_id,))
+    conn.commit()
+    messagebox.showinfo("Deleted", "Book deleted successfully!")
+    load_data()
+
+
+def search_book():
+    name = search_entry.get()
+    if name == "":
+        messagebox.showwarning("Input Error", "Please enter a book name to search.")
+        return
+
+    for row in tree.get_children():
+        tree.delete(row)
+
+    query = "SELECT * FROM issued_books WHERE book_name LIKE %s"
+    cursor.execute(query, ("%" + name + "%",))
+    rows = cursor.fetchall()
+
+    if not rows:
+        messagebox.showinfo("No Results", "No books found matching your search.")
+    else:
+        for row in rows:
+            tree.insert("", tk.END, values=row)
+
+# ---------- GUI SETUP ----------
+root = tk.Tk()
+root.title(" Library Management System")
+root.geometry("1050x600")
+root.configure(bg="#e9f0fa")
+root.resizable(True, True)
+
+# ---------- FORM FRAME ----------
+form_frame = tk.LabelFrame(root, text="📘 Issue Book Details", font=("Arial", 12, "bold"), bg="#e9f0fa", padx=15, pady=10)
+form_frame.pack(fill="x", padx=20, pady=10)
+
+tk.Label(form_frame, text="Book Name *", bg="#e9f0fa").grid(row=0, column=0, sticky="w")
+book_name = tk.Entry(form_frame, width=25)
+book_name.grid(row=0, column=1, padx=10, pady=5)
+
+tk.Label(form_frame, text="Author Name *", bg="#e9f0fa").grid(row=0, column=2, sticky="w")
+author_name = tk.Entry(form_frame, width=25)
+author_name.grid(row=0, column=3, padx=10, pady=5)
+
+tk.Label(form_frame, text="Issue Date (YYYY-MM-DD) *", bg="#e9f0fa").grid(row=1, column=0, sticky="w")
+issue_date = tk.Entry(form_frame, width=25)
+issue_date.grid(row=1, column=1, padx=10, pady=5)
+issue_date.insert(0, datetime.now().strftime("%Y-%m-%d"))
+
+tk.Label(form_frame, text="Issued To *", bg="#e9f0fa").grid(row=1, column=2, sticky="w")
+person_name = tk.Entry(form_frame, width=25)
+person_name.grid(row=1, column=3, padx=10, pady=5)
+
+tk.Label(form_frame, text="Contact No.", bg="#e9f0fa").grid(row=2, column=0, sticky="w")
+contact = tk.Entry(form_frame, width=25)
+contact.grid(row=2, column=1, padx=10, pady=5)
+
+tk.Label(form_frame, text="Address", bg="#e9f0fa").grid(row=2, column=2, sticky="w")
+address = tk.Entry(form_frame, width=25)
+address.grid(row=2, column=3, padx=10, pady=5)
+
+# ---------- BUTTONS ----------
+btn_frame = tk.Frame(root, bg="#e9f0fa")
+btn_frame.pack(pady=10)
+
+tk.Button(btn_frame, text="Add Book", bg="#4CAF50", fg="white", width=15, font=("Arial", 10, "bold"), command=add_book).grid(row=0, column=0, padx=10)
+tk.Button(btn_frame, text="Delete Book", bg="#f44336", fg="white", width=15, font=("Arial", 10, "bold"), command=delete_book).grid(row=0, column=1, padx=10)
+tk.Button(btn_frame, text="Show All", bg="#2196F3", fg="white", width=15, font=("Arial", 10, "bold"), command=load_data).grid(row=0, column=2, padx=10)
+
+# ---------- SEARCH SECTION ----------
+search_frame = tk.Frame(root, bg="#e9f0fa")
+search_frame.pack(pady=5)
+tk.Label(search_frame, text="🔍 Search Book by Name:", bg="#e9f0fa", font=("Arial", 11, "bold")).pack(side="left", padx=5)
+search_entry = tk.Entry(search_frame, width=30, font=("Arial", 11))
+search_entry.pack(side="left", padx=5)
+tk.Button(search_frame, text="Search", bg="#673AB7", fg="white", font=("Arial", 10, "bold"), command=search_book).pack(side="left", padx=10)
+
+# ---------- TABLE ----------
+table_frame = tk.Frame(root)
+table_frame.pack(pady=15, fill="both", expand=True)
+
+columns = ("ID", "Book Name", "Author", "Issue Date", "Issued To", "Contact", "Address")
+tree = ttk.Treeview(table_frame, columns=columns, show="headings")
+
+for col in columns:
+    tree.heading(col, text=col)
+    tree.column(col, anchor="center", width=130)
+
+tree.pack(fill="both", expand=True, padx=20)
+load_data()
+
+root.mainloop()
